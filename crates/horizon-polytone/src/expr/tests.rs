@@ -387,7 +387,7 @@ fn flat_multi_statement_scripts_over_512_tokens_compile_and_run_on_small_stack()
     for _ in 0..160 {
         script.push_str("if (n < 100) { n = n + 1; }; ");
     }
-    script.push_str("n");
+    script.push('n');
     let ok = std::thread::Builder::new()
         .stack_size(1 << 20)
         .spawn(move || {
