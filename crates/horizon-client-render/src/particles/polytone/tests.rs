@@ -1216,6 +1216,45 @@ fn non_sticky_physics_particles_roll_bounce_and_climb_while_sticky_ones_stop() {
             "assets/minecraft/polytone/entity_modifiers/zombie.json",
             serde_json::json!({"emitters": [{"particle": "test:sticky", "chance": "1"}]}),
         ),
+        (
+            "assets/test/polytone/custom_particles/kill_partial.json",
+            serde_json::json!({
+                "has_physics": true,
+                "kill_on_contact": false,
+                "kill_when_still": true,
+                "sticky": false,
+                "render_type": "invisible",
+                "initializer": {
+                    "lifetime": "40",
+                    "hitbox_size": "0.4",
+                    "friction": "1.0",
+                    "dy": "-0.1"
+                }
+            }),
+        ),
+        (
+            "assets/minecraft/polytone/entity_modifiers/skeleton.json",
+            serde_json::json!({"emitters": [{"particle": "test:kill_partial", "chance": "1"}]}),
+        ),
+        (
+            "assets/test/polytone/custom_particles/custom_order.json",
+            serde_json::json!({
+                "has_physics": false,
+                "render_type": "invisible",
+                "initializer": {
+                    "lifetime": "10",
+                    "custom": "0"
+                },
+                "ticker": {
+                    "roll": "o.custom()",
+                    "custom": "o.custom() + 1"
+                }
+            }),
+        ),
+        (
+            "assets/minecraft/polytone/entity_modifiers/creeper.json",
+            serde_json::json!({"emitters": [{"particle": "test:custom_order", "chance": "1"}]}),
+        ),
     ]);
     let mut scene = solid_scene(blocks);
     // Floor from x=0..=5 at y=64, plus a 1-block step at (2, 65, 1) to climb over.
@@ -1281,5 +1320,31 @@ fn non_sticky_physics_particles_roll_bounce_and_climb_while_sticky_ones_stop() {
     }
     assert!(!sticky.removed);
     assert_eq!(sticky.position, landed);
+
+    // Default `kill_when_still: true` with `sticky: false`: a partial landing (`y=65.05`,
+    // `dy=-0.1`) clips to `-0.05` on tick 1 without latching `stopped_by_collision`, keeps its
+    // downward velocity, and is removed on tick 2 when the collision stops it completely.
+    engine.polytone_entity(&level, "minecraft:skeleton", [4.5, 65.05, 1.5]);
+    let PendingParticle::Ordinary(mut kill_partial) = engine.pending.pop().unwrap() else {
+        panic!("expected ordinary particle");
+    };
+    engine.tick_particle(&mut kill_partial, &level);
+    assert!(!kill_partial.removed);
+    assert!(kill_partial.on_ground && !kill_partial.stopped_by_collision);
+    engine.tick_particle(&mut kill_partial, &level);
+    assert!(
+        kill_partial.removed,
+        "kill_when_still particle should be removed on the tick after a partial landing"
+    );
+
+    // `custom` stays last in `TICKED`, so `roll` reads the previous tick's `o.custom()`.
+    engine.polytone_entity(&level, "minecraft:creeper", [4.5, 66.0, 1.5]);
+    let PendingParticle::Ordinary(mut custom_order) = engine.pending.pop().unwrap() else {
+        panic!("expected ordinary particle");
+    };
+    engine.tick_particle(&mut custom_order, &level);
+    assert_eq!(custom_order.roll, 0.0);
+    engine.tick_particle(&mut custom_order, &level);
+    assert_eq!(custom_order.roll, 1.0);
     std::fs::remove_dir_all(root).unwrap();
 }

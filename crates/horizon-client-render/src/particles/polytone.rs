@@ -1071,7 +1071,7 @@ fn set_field(p: &mut Particle, custom: &mut f64, key: &str, v: f64) {
 }
 
 const TICKED: [&str; 13] = [
-    "custom", "x", "y", "z", "red", "green", "blue", "alpha", "size", "roll", "dx", "dy", "dz",
+    "x", "y", "z", "red", "green", "blue", "alpha", "size", "roll", "dx", "dy", "dz", "custom",
 ];
 const INITIALIZED: [&str; 13] = [
     "lifetime",
@@ -1198,7 +1198,8 @@ impl super::ParticleController for Controller {
                 || (def.kill_when_still && p.stopped_by_collision)
             {
                 p.remove();
-            } else if !def.sticky && (p.stopped_by_collision || p.on_ground) {
+            } else if !def.sticky && !def.kill_when_still && (p.stopped_by_collision || p.on_ground)
+            {
                 // Non-sticky particles keep moving on subsequent ticks (e.g. rolling tumbleweeds
                 // or flying butterflies brushing a ceiling) instead of latching vanilla's
                 // `stopped_by_collision` lock permanently.
