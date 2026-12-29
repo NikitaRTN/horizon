@@ -163,9 +163,9 @@ fn element_rotation(element: &Json) -> Option<(Quat, Vec3)> {
             return None;
         }
         let axis = match axis {
-            "x" => Vec3::X,
-            "y" => Vec3::Y,
-            "z" => Vec3::Z,
+            "x" | "X" => Vec3::X,
+            "y" | "Y" => Vec3::Y,
+            "z" | "Z" => Vec3::Z,
             _ => return None,
         };
         return Some((Quat::from_axis_angle(axis, angle), origin));
@@ -380,6 +380,11 @@ mod tests {
                         "from": [0, 0, 8], "to": [16, 16, 8],
                         "rotation": {"x": 90, "y": 90, "z": 0, "origin": [8, 8, 8]},
                         "faces": {"south": {"uv": [0, 0, 16, 16], "texture": "#0"}}
+                    },
+                    {
+                        "from": [0, 0, 8], "to": [16, 16, 8],
+                        "rotation": {"axis": "Z", "angle": 90, "origin": [8, 8, 8]},
+                        "faces": {"south": {"uv": [0, 0, 16, 16], "texture": "#0"}}
                     }
                 ]
             }),
@@ -387,7 +392,7 @@ mod tests {
         let model =
             ParticleModel::read(&ResourceSource::directory(root.clone()), "fx:block/crossed")
                 .unwrap();
-        assert_eq!(model.quads.len(), 2);
+        assert_eq!(model.quads.len(), 3);
         // First plane: south corners (-0.5, 0.5, 0) .. (0.5, 0.5, 0) rotated +90 deg around Y
         // become (0, 0.5, 0.5) .. (0, 0.5, -0.5).
         let q0 = &model.quads[0];
@@ -397,6 +402,9 @@ mod tests {
         // (0.5, 0, 0.5).
         let q1 = &model.quads[1];
         assert!((q1.corners[0] - Vec3::new(0.5, 0.0, 0.5)).length() < 1e-5);
+        // Third plane: legacy uppercase axis "Z" rotated +90 deg maps (-0.5, 0.5, 0) -> (-0.5, -0.5, 0).
+        let q2 = &model.quads[2];
+        assert!((q2.corners[0] - Vec3::new(-0.5, -0.5, 0.0)).length() < 1e-5);
         std::fs::remove_dir_all(root).unwrap();
     }
 }
