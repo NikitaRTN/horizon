@@ -81,6 +81,7 @@ pub(super) struct BorrowedMobTick<'a> {
     pub(super) passenger_objects: &'a [Seen],
     pub(super) blocked: &'a std::collections::HashSet<u32>,
     pub(super) lazy_passengers: &'a std::collections::HashSet<u32>,
+    pub(super) filter: super::MobTickFilter<'a>,
     pub(super) events: &'a mut Vec<MobEvent>,
     pub(super) pushes: &'a mut horizon_client::mobs::PendingPushes,
     pub(super) dead: &'a mut Vec<Mob>,
@@ -113,6 +114,7 @@ impl Game<'_> {
         let passenger_objects = state.passenger_objects;
         let mut blocked = std::borrow::Cow::Borrowed(state.blocked);
         let lazy_passengers = state.lazy_passengers;
+        let filter = state.filter;
         let mut mobs = state.mobs.take_owned_pass();
         let doses = state.doses;
         let mut snapshot = std::mem::take(state.snapshot);
@@ -384,6 +386,12 @@ impl Game<'_> {
                     }
                     let m = &mut mobs[i];
                     let retried = retried_rider.take() == Some(m.id);
+                    if matches!(filter, super::MobTickFilter::Only(ids) if !ids.contains(&m.id)) {
+                        cursor += 1;
+                        resuming = false;
+                        resume_breathing = None;
+                        continue;
+                    }
                     if blocked.contains(&m.id) {
                         cursor += 1;
                         resuming = false;
@@ -402,6 +410,12 @@ impl Game<'_> {
                         // that is still in the level keeps resolving (arismoko/horizon#795).
                         snapshot[slot].removed = true;
                         cursor += 1;
+                        continue;
+                    }
+                    if matches!(filter, super::MobTickFilter::Skip(ids) if ids.contains(&m.id)) {
+                        cursor += 1;
+                        resuming = false;
+                        resume_breathing = None;
                         continue;
                     }
                     let (bx, bz) = (m.position.x.floor() as i32, m.position.z.floor() as i32);
