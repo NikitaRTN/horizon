@@ -267,14 +267,35 @@ fn polytone_lightmaps_support_non_minecraft_namespaces_and_aliases() {
         table.as_chunks::<4>().0[0]
     };
 
+    // Bare stems under a non-`minecraft` namespace target that namespace's own dimensions and
+    // must not override vanilla lighting.
+    assert!(
+        pack_assets([
+            (
+                "assets/demo/polytone/lightmaps/overworld.png",
+                picture(15, 32)
+            ),
+            ("assets/demo/polytone/lightmaps/world0.png", picture(25, 32)),
+            (
+                "assets/demo/polytone/lightmaps/nether.png",
+                picture(115, 32)
+            ),
+        ])
+        .is_none()
+    );
+
+    // Cross-namespace `minecraft/<name>` paths and `minecraft`-namespace aliases load normally.
     let maps = pack_assets([
-        ("assets/demo/polytone/lightmaps/world0.png", picture(15, 32)),
         (
-            "assets/demo/polytone/lightmaps/world0_rain.png",
+            "assets/demo/polytone/lightmaps/minecraft/overworld.png",
+            picture(15, 32),
+        ),
+        (
+            "assets/demo/polytone/lightmaps/minecraft/overworld_rain.png",
             picture(55, 32),
         ),
         (
-            "assets/demo/polytone/lightmaps/nether.png",
+            "assets/demo/polytone/lightmaps/minecraft/the_nether.png",
             picture(115, 32),
         ),
         (
@@ -290,7 +311,7 @@ fn polytone_lightmaps_support_non_minecraft_namespaces_and_aliases() {
     // `minecraft` namespace beats earlier-sorted third-party namespaces, and canonical names beat aliases.
     let canonical = pack_assets([
         (
-            "assets/a_pack/polytone/lightmaps/overworld.png",
+            "assets/a_pack/polytone/lightmaps/minecraft/overworld.png",
             picture(10, 32),
         ),
         (
@@ -306,7 +327,7 @@ fn polytone_lightmaps_support_non_minecraft_namespaces_and_aliases() {
 
     let minecraft_alias = pack_assets([
         (
-            "assets/a_pack/polytone/lightmaps/overworld.png",
+            "assets/a_pack/polytone/lightmaps/minecraft/overworld.png",
             picture(10, 32),
         ),
         (

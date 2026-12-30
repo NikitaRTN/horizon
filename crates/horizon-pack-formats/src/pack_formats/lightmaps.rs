@@ -43,6 +43,11 @@ fn parse_polytone_path(path: &str) -> Option<(Slot, bool, u8)> {
     let stem = rest
         .strip_prefix("polytone/lightmaps/")?
         .strip_suffix(".png")?;
+    // A bare stem targets `<namespace>:<stem>`, so it only addresses vanilla dimensions under
+    // `minecraft`; other namespaces must use the cross-namespace `minecraft/<name>` form.
+    if !stem.contains('/') && namespace != "minecraft" {
+        return None;
+    }
     let (slot, rank) = match stem {
         "overworld" => (Slot::Overworld, 0),
         "minecraft/overworld" => (Slot::Overworld, 1),
