@@ -1969,13 +1969,10 @@ impl Game<'_> {
         let mut guest_events = Vec::new();
         let mut player_credit = std::mem::take(&mut self.last_hurt_by_player);
         // The block writes since the last tick: mobs re-path around them.
-        // Only the main pass consumes `world.path_writes`; filtered pre-passes
-        // clone them so untouched mobs still receive block-change notifications.
-        let mut path_writes = if main_pass {
-            std::mem::take(self.world.path_writes.get_or_insert_default())
-        } else {
-            self.world.path_writes.clone().unwrap_or_default()
-        };
+        // Filtered pre-passes restore `path_writes` (including any writes
+        // appended across callback yields) back into `self.world.path_writes`
+        // once the pass completes so untouched mobs see them in the main pass.
+        let mut path_writes = std::mem::take(self.world.path_writes.get_or_insert_default());
         // The mobs whose bodies go this tick: (id, feet, width, height, split).
         // 🤖 Agent: the last field is the grown slime, magma cube or sulfur
         // cube the body leaves behind (`AbstractCubeMob.remove`), captured as
@@ -2042,12 +2039,11 @@ impl Game<'_> {
             for mob in &dead {
                 died.remove(&mob.id);
             }
-            if main_pass {
-                self.world
-                    .path_writes
-                    .get_or_insert_default()
-                    .extend(path_writes);
-            }
+        }
+        if dispatch_panic.is_some() || !main_pass {
+            let later = std::mem::take(self.world.path_writes.get_or_insert_default());
+            path_writes.extend(later);
+            *self.world.path_writes.get_or_insert_default() = path_writes;
         }
         self.died = died;
         snapshot.clear();
