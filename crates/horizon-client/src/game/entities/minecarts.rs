@@ -919,7 +919,7 @@ impl Game<'_> {
             return;
         }
         self.push_from_cart(i, index);
-        if let Some(i) = self.carts.iter().position(|x| x.id == c.id) {
+        if let Some(i) = cart_at(&self.carts, c.id, i) {
             *c = self.carts[i].clone();
         }
         c.loot = loot;
@@ -1766,7 +1766,7 @@ impl Game<'_> {
         let mut round = self.native_tick_round();
         // A server player's minecart moves with its rider (lan_vehicles.rs).
         // Only the loop over the carts asks who rides one: with no cart, nobody.
-        let ridden = if self.carts.is_empty() {
+        let mut ridden = if self.carts.is_empty() {
             Vec::new()
         } else {
             self.guest_vehicles()
@@ -1788,6 +1788,7 @@ impl Game<'_> {
                 self.carts[i].join,
             )? {
                 index.forget_carts();
+                ridden = self.guest_vehicles();
                 let Some(slot) = cart_at(&self.carts, id, i) else {
                     continue;
                 };
@@ -1815,6 +1816,7 @@ impl Game<'_> {
                 )?
             {
                 index.forget_carts();
+                ridden = self.guest_vehicles();
                 let Some(slot) = cart_at(&self.carts, id, i) else {
                     continue;
                 };
@@ -2470,7 +2472,7 @@ impl Game<'_> {
         state: BlockStateId,
         seed: i64,
         m: glam::Mat4,
-        light: impl Fn(&horizon_assets::bake::ModelQuad) -> u32,
+        light: impl Fn(&horizon_client::models::catalog::BakedQuad) -> u32,
         diffuse: bool,
         tint: impl Fn(i32) -> Option<u32>,
         out: &mut Vec<Vertex>,
@@ -2487,7 +2489,7 @@ impl Game<'_> {
         &self,
         models: impl IntoIterator<Item = &'m horizon_client::models::catalog::BakedModel>,
         m: glam::Mat4,
-        light: impl Fn(&horizon_assets::bake::ModelQuad) -> u32,
+        light: impl Fn(&horizon_client::models::catalog::BakedQuad) -> u32,
         diffuse: bool,
         tint: impl Fn(i32) -> Option<u32>,
         out: &mut Vec<Vertex>,
@@ -2820,8 +2822,8 @@ pub(super) struct PreparedModelFace {
 }
 
 impl PreparedModelFace {
-    pub(super) fn new(
-        quad: &horizon_assets::bake::ModelQuad,
+    pub(super) fn new<M>(
+        quad: &horizon_assets::bake::ModelQuad<M>,
         sprite: horizon_client::hud::Rect,
     ) -> Self {
         Self {

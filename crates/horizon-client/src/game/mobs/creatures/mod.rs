@@ -364,6 +364,10 @@ pub(super) struct Creatures {
     /// tick and were skipped in the main pass, so `sync_riders` does not
     /// decrement them a second time.
     pub(in crate::game) boarding_cooldown_done: horizon_client::fast_hash::FxHashSet<u32>,
+    /// Mobs spawned while delivering a pre-vehicle mob pass (e.g. breeding
+    /// children). Excluded from the main mob pass of the same tick so they
+    /// begin ticking on the next tick, matching vanilla.
+    pub(in crate::game) spawned_during_pre_tick: horizon_client::fast_hash::FxHashSet<u32>,
     pub deferred_hits: bool,
     /// The wandering trader spawner's clock.
     pub trader: super::wandering_trader::Spawner,
@@ -1594,6 +1598,7 @@ impl Game<'_> {
         self.creatures.pre_ticked_ran.clear();
         self.creatures.boarded_after_pre_tick.clear();
         self.creatures.boarding_cooldown_done.clear();
+        self.creatures.spawned_during_pre_tick.clear();
     }
 
     /// `ServerLevel.tickNonPassenger`: when a vehicle picks up a mob that
@@ -1675,6 +1680,7 @@ impl Game<'_> {
                 || !m.alive()
                 || m.extra.mount.is_some()
                 || self.creatures.pre_ticked_mobs.contains(&m.id)
+                || self.creatures.spawned_during_pre_tick.contains(&m.id)
                 || self.ordered.tick_key(m.join) >= vehicle_turn
             {
                 return;
@@ -1719,6 +1725,8 @@ impl Game<'_> {
                 }
             }
         }
+        let before_ids: horizon_client::fast_hash::FxHashSet<u32> =
+            self.mobs.iter().map(|m| m.id).collect();
         self.vehicles_ticking(false);
         let result = (|| -> Result<horizon_client::fast_hash::FxHashSet<u32>> {
             self.settle_hurt_teleports()?;
@@ -1729,6 +1737,11 @@ impl Game<'_> {
                 .unwrap_or_default())
         })();
         self.vehicles_ticking(true);
+        for m in &self.mobs {
+            if !before_ids.contains(&m.id) {
+                self.creatures.spawned_during_pre_tick.insert(m.id);
+            }
+        }
         let ran = result?;
         self.creatures
             .pre_ticked_mobs
@@ -1743,6 +1756,7 @@ impl Game<'_> {
         let pre_ticked_mobs = std::mem::take(&mut self.creatures.pre_ticked_mobs);
         let pre_ticked_ran = std::mem::take(&mut self.creatures.pre_ticked_ran);
         let boarded_after_pre_tick = std::mem::take(&mut self.creatures.boarded_after_pre_tick);
+        let spawned_during_pre_tick = std::mem::take(&mut self.creatures.spawned_during_pre_tick);
         self.creatures.boarding_cooldown_done.clear();
         let mut skip_mobs = horizon_client::fast_hash::FxHashSet::default();
         for id in pre_ticked_mobs {
@@ -1750,6 +1764,11 @@ impl Game<'_> {
                 .get(&id)
                 .is_some_and(|&vehicle_id| self.mob_rides_live_vehicle(id, vehicle_id));
             if !still_boarded {
+                skip_mobs.insert(id);
+            }
+        }
+        for id in spawned_during_pre_tick {
+            if !boarded_after_pre_tick.contains_key(&id) {
                 skip_mobs.insert(id);
             }
         }
@@ -1816,7 +1835,10 @@ impl Game<'_> {
             .mobs
             .iter()
             .filter(|m| {
-                filter.includes(m.id) && !m.alive() && !m.removed && !self.died.contains(&m.id)
+                (main_pass || filter.includes(m.id))
+                    && !m.alive()
+                    && !m.removed
+                    && !self.died.contains(&m.id)
             })
             .cloned()
             .collect();
@@ -1866,9 +1888,7 @@ impl Game<'_> {
         let uuid = self.level.player_uuid;
         // A cloud's mob doses go just before the first mob that joined after it
         // (`potions/cloud_tick.rs`), so the walk is in join order.
-        if main_pass {
-            self.order_mobs_for_cloud_doses();
-        }
+        self.order_mobs_for_cloud_doses();
         // LivingEntity.isPushable reads onClimbable live; a mob's cached one
         // is only refreshed by its own push step, so one that has not ticked
         // yet (the first tick after a load, a fresh spawn) or has moved since
@@ -1914,11 +1934,7 @@ impl Game<'_> {
         super::entity::taken_pass_tests::after_take(self);
         // The clouds whose doses wait for their place in the mob loop, out of the level
         // while the mobs tick (`potions/cloud_tick.rs`).
-        let mut doses = if main_pass {
-            self.take_cloud_doses()
-        } else {
-            super::potions::CloudDoses::default()
-        };
+        let mut doses = self.take_cloud_doses();
         let mut dead = Vec::new();
         let mut corpses = Vec::new();
         let mut died = std::mem::take(&mut self.died);
@@ -1953,7 +1969,13 @@ impl Game<'_> {
         let mut guest_events = Vec::new();
         let mut player_credit = std::mem::take(&mut self.last_hurt_by_player);
         // The block writes since the last tick: mobs re-path around them.
-        let mut path_writes = std::mem::take(self.world.path_writes.get_or_insert_default());
+        // Only the main pass consumes `world.path_writes`; filtered pre-passes
+        // clone them so untouched mobs still receive block-change notifications.
+        let mut path_writes = if main_pass {
+            std::mem::take(self.world.path_writes.get_or_insert_default())
+        } else {
+            self.world.path_writes.clone().unwrap_or_default()
+        };
         // The mobs whose bodies go this tick: (id, feet, width, height, split).
         // 🤖 Agent: the last field is the grown slime, magma cube or sulfur
         // cube the body leaves behind (`AbstractCubeMob.remove`), captured as
@@ -2020,10 +2042,12 @@ impl Game<'_> {
             for mob in &dead {
                 died.remove(&mob.id);
             }
-            self.world
-                .path_writes
-                .get_or_insert_default()
-                .extend(path_writes);
+            if main_pass {
+                self.world
+                    .path_writes
+                    .get_or_insert_default()
+                    .extend(path_writes);
+            }
         }
         self.died = died;
         snapshot.clear();
@@ -2056,9 +2080,11 @@ impl Game<'_> {
         self.creatures.pending.insert(level_id, pending);
         self.creatures.event_buf = events;
         // The tail doses only of a pass that completed; the clouds go back
-        // into the level either way (`finish_cloud_doses`).
+        // into the level either way (`finish_cloud_doses` / `return_cloud_doses`).
         if main_pass {
             self.finish_cloud_doses(doses, &mut dead, dispatch_panic.is_none());
+        } else {
+            self.return_cloud_doses(doses);
         }
         if let Some(payload) = dispatch_panic {
             if let Some(saved) = saved_ticked {
