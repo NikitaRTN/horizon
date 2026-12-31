@@ -322,6 +322,8 @@ pub struct Particle {
     /// value for `Orientation::Euler`.
     euler_rot: [f32; 3],
     o_euler_rot: [f32; 3],
+    /// World-space render offset (`offset: [x, y, z]`) applied when drawing and culling.
+    render_offset: [f32; 3],
     /// Blended additively (a Polytone `additive_translucent` particle).
     additive: bool,
     /// The registered render group this particle belongs to, none for the built-in group.

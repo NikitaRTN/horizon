@@ -1371,6 +1371,7 @@ pub(super) fn make(
         particle.model = Some(model);
     }
     particle.orientation = super::polytone_gpu::Orientation::from_mode(&def.rotation_mode);
+    particle.render_offset = def.offset;
     particle.additive = def.render_type == RenderType::AdditiveTranslucent;
     // `light_level`: the block light the particle gives itself (wiki "Custom Particle Types"),
     // a floor under the light where it is, as GPU particles have.
@@ -1404,6 +1405,7 @@ pub(super) fn make(
             }
         }
     }
+    particle.o_roll = particle.roll;
     // The emitter's own values win over the initializer's.
     if let Some(seed) = &options.polytone_seed {
         for (key, v) in &seed.fields {
@@ -1411,7 +1413,6 @@ pub(super) fn make(
         }
         customs.extend(seed.customs.iter().map(|(k, v)| (k.clone(), *v)));
     }
-    particle.o_roll = particle.roll;
     if matches!(
         def.rotation_mode,
         horizon_polytone::particles::RotationMode::Euler { .. }

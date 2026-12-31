@@ -51,6 +51,7 @@ impl Particle {
             orientation: polytone_gpu::Orientation::Camera,
             euler_rot: [0.0; 3],
             o_euler_rot: [0.0; 3],
+            render_offset: [0.0; 3],
             additive: false,
             group: None,
         }
