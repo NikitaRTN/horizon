@@ -240,7 +240,7 @@ impl Store {
         let gpu = def.gpu.clone()?;
         let orientation = match &def.rotation_mode {
             horizon_polytone::particles::RotationMode::Named(name) => Orientation::parse(name),
-            horizon_polytone::particles::RotationMode::Euler { .. } => Orientation::Fixed,
+            horizon_polytone::particles::RotationMode::Euler { .. } => Orientation::Camera,
         };
         Some(Self {
             def: def.clone(),

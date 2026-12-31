@@ -1119,8 +1119,9 @@ fn eval_euler_rot(
     };
     let axis = |prog: Option<&horizon_polytone::expr::Program>, ctx: &mut Ctx<'_, '_>| {
         prog.and_then(|p| eval(p, ctx))
+            .map(|v| v as f32)
             .filter(|v| v.is_finite())
-            .map_or(0.0, |v| v as f32)
+            .unwrap_or(0.0)
     };
     let rx = axis(x.as_ref(), ctx);
     let ry = axis(y.as_ref(), ctx);
