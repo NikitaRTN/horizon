@@ -386,7 +386,12 @@ impl Store {
                 }
                 let block_light = u32::from((packed & 15).max(self.def.light_level));
                 let light = (u32::from(packed >> 4) * 16) | ((block_light * 16) << 8);
-                let center = (DVec3::from_array(world) - camera).as_vec3();
+                let render_world = [
+                    world[0] + f64::from(self.def.offset[0]),
+                    world[1] + f64::from(self.def.offset[1]),
+                    world[2] + f64::from(self.def.offset[2]),
+                ];
+                let center = (DVec3::from_array(render_world) - camera).as_vec3();
                 let roll = r.roll
                     + gpu.spin as f32 * t
                     + if count > 1 {
